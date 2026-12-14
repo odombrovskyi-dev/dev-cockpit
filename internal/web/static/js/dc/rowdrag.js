@@ -44,7 +44,11 @@ export class RowDrag {
   //   classes       { list, row, target } while the drag runs, the strip's own
   //                 names by default
   //   endAnchor(row, others)  what to insert before when the row goes last
-  //   onDrop({ row, rows, fromIndex, toIndex, groupRow })  persist it
+  //   onLift({ row, pointerType })  once, when the drag begins
+  //   hover({ row, x, y })  true while the pointer is over a target outside the
+  //                 list that takes the drop; the rows then neither slide nor
+  //                 group, and the drop is `external`
+  //   onDrop({ row, rows, fromIndex, toIndex, groupRow, external })  persist it
   //   onEnd()       after every gesture, dragged or not
   constructor(host, options) {
     this.host = host;
@@ -75,6 +79,10 @@ export class RowDrag {
     // Capture, and wired before the host's own click handling: the click that
     // ends a drag opens nothing and reaches nobody.
     this.host.addEventListener("click", (event) => this.onClick(event), { signal, capture: true });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !this.state?.active) return;
+      this.end(false, true);
+    }, { signal });
   }
 
   get busy() {
@@ -111,6 +119,7 @@ export class RowDrag {
     this.state = {
       row,
       pointerId: event.pointerId,
+      pointerType: event.pointerType,
       startX: event.clientX,
       startY: event.clientY,
       lastClient: this.axisClient(event),
@@ -142,6 +151,8 @@ export class RowDrag {
     }
     event.preventDefault();
     drag.lastClient = this.axisClient(event);
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
     this.update();
   }
 
@@ -184,6 +195,10 @@ export class RowDrag {
     drag.groupTarget = -1;
     drag.groupPending = -1;
     drag.groupSince = 0;
+    drag.external = false;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    this.o.onLift?.({ row: drag.row, pointerType: drag.pointerType });
     if (this.o.capture === "drag") this.grab();
     const size = (rect) => (drag.vertical ? rect.height : rect.width);
     const start = (rect) => (drag.vertical ? rect.top : rect.left);
@@ -229,8 +244,10 @@ export class RowDrag {
     for (let i = 0; i < drag.centers.length; i += 1) {
       if (i !== drag.fromIndex && drag.centers[i] < draggedCenter) toIndex += 1;
     }
+    drag.external = Boolean(this.o.hover?.({ row: drag.row, x: drag.lastX, y: drag.lastY }));
+    if (drag.external) toIndex = drag.fromIndex;
     drag.toIndex = toIndex;
-    const candidate = this.groupCandidate(drag, draggedCenter);
+    const candidate = drag.external ? -1 : this.groupCandidate(drag, draggedCenter);
     if (candidate === -1) {
       drag.groupPending = -1;
       drag.groupTarget = -1;
@@ -291,7 +308,7 @@ export class RowDrag {
 
   // Idempotent, and it never releases the capture itself: after the browser has
   // taken it away that throws and swallows everything behind it.
-  end(commit) {
+  end(commit, held = false) {
     const drag = this.state;
     this.state = null;
     if (!drag) return;
@@ -308,10 +325,16 @@ export class RowDrag {
     // A click is what a press without a drag is; this one moved, so the link
     // under it must not open. A touch drag has no click to swallow, and the
     // flag lasts one task so the next tap lands.
+    // An end with the button still down (Escape) swallows the release's click.
     this.swallow = true;
-    window.setTimeout(() => { this.swallow = false; }, 0);
+    if (held) {
+      document.addEventListener("pointerup", () => window.setTimeout(() => { this.swallow = false; }, 0), { once: true, capture: true });
+    } else {
+      window.setTimeout(() => { this.swallow = false; }, 0);
+    }
     const groupRow = commit && drag.groupTarget >= 0 ? drag.rows[drag.groupTarget] : null;
-    const moved = commit && !groupRow && drag.toIndex !== drag.fromIndex;
+    const external = commit && drag.external;
+    const moved = commit && !external && !groupRow && drag.toIndex !== drag.fromIndex;
     if (moved) {
       const others = drag.rows.filter((row) => row !== drag.row);
       const anchor = others[drag.toIndex] || this.o.endAnchor?.(drag.row, others) || null;
@@ -320,13 +343,14 @@ export class RowDrag {
         syncAnimations(row);
       }
     }
-    if (groupRow || moved) {
+    if (groupRow || moved || external) {
       this.o.onDrop?.({
         row: drag.row,
         rows: drag.rows,
         fromIndex: drag.fromIndex,
         toIndex: drag.toIndex,
         groupRow,
+        external,
       });
     }
     this.o.onEnd?.();
