@@ -10,6 +10,7 @@ import { RowDrag } from "@dc/rowdrag";
 import { get } from "@dc/store";
 import { notifyError, notifySuccess } from "@dc/toast";
 import { alsoDropped, releaseCoder, steerCoder, steeredByItem } from "@dc/steer";
+import { TabDropZones, placeTab } from "@dc/tab-drop-zones";
 import { NewMenu } from "@dc/terminal-new-menu";
 import { Switcher } from "@dc/terminal-switcher";
 import { openFormModal } from "dc-form-modal";
@@ -249,6 +250,17 @@ class TerminalTabs extends HTMLElement {
         project: focused?.dataset.paneProject || dataset.tabProject || "",
       }));
     }
+    if (!split && window.matchMedia("(pointer: coarse)").matches) {
+      const targets = this.splitPickItems(dataset);
+      if (targets.length) {
+        items.push({ divider: true });
+        items.push({
+          label: "Split with…",
+          icon: "ti-layout-columns",
+          action: () => openMenu({ x, y, items: targets, signal: this.ac.signal }),
+        });
+      }
+    }
     if (dataset.tabProject) {
       items.push({ divider: true });
       items.push({ label: "Open project", icon: "ti-folder", href: "/projects#project-" + dataset.tabProject });
@@ -307,6 +319,35 @@ class TerminalTabs extends HTMLElement {
     } catch (error) {
       notifyError(error.message);
     }
+  }
+
+  // A tab dropped on a zone of the open terminal, or of a pane of the open
+  // split. The middle is no zone and the drop there does nothing.
+  async splitAt(id, hit) {
+    if (!hit) return;
+    await this.splitWith(id, hit.targetId, hit.zone);
+  }
+
+  async splitWith(id, targetId, zone) {
+    try {
+      const url = await placeTab(this.strip, id, targetId, zone);
+      if (url) this.navigate(url);
+    } catch (error) {
+      notifyError(error.message);
+    }
+  }
+
+  // The phone has no drag onto the page: the menu lists the other terminals
+  // and the chosen one ends up beside this one.
+  splitPickItems(dataset) {
+    return Array.from(this.strip.querySelectorAll(".terminal-tab:not(.terminal-tab-split), .terminal-tab-member"))
+      .filter((row) => row.dataset.tabId !== dataset.tabId)
+      .map((row) => ({
+        label: row.dataset.tabName || "terminal",
+        hint: row.dataset.tabProject || "",
+        icon: row.dataset.tabKind === "coder" ? "ti-sparkles" : "ti-terminal-2",
+        action: () => void this.splitWith(dataset.tabId, row.dataset.tabId, "right"),
+      }));
   }
 
   async renameSplit({ tabId, tabName }) {
@@ -424,6 +465,7 @@ class TerminalTabs extends HTMLElement {
   // end is before whatever follows the last member, not the end of the strip),
   // and a row resting on another one makes a split view of the two.
   wireDrag(signal) {
+    this.zones = new TabDropZones(this.strip);
     this.rowDrag = new RowDrag(this.strip, {
       rowSelector: ".terminal-tab, .terminal-tab-member",
       ignoreSelector: "[data-tab-close], [data-tab-menu]",
@@ -436,7 +478,13 @@ class TerminalTabs extends HTMLElement {
       unitRows: (row) => (this.memberGroup(row) ? [row] : this.unitRows(row)),
       grouping: (row) => !this.memberGroup(row),
       endAnchor: (row, others) => (this.memberGroup(row) ? others[others.length - 1].nextSibling : null),
-      onDrop: ({ row, groupRow }) => {
+      onLift: ({ row, pointerType }) => this.zones.lift(row, pointerType),
+      hover: ({ x, y }) => this.zones.hover(x, y),
+      onDrop: ({ row, groupRow, external }) => {
+        if (external) {
+          void this.splitAt(row.dataset.tabId, this.zones.take());
+          return;
+        }
         if (groupRow) {
           void this.groupTabs(groupRow, row);
           return;
@@ -446,7 +494,10 @@ class TerminalTabs extends HTMLElement {
         else this.persistOrder();
       },
       // Flush any event that arrived while the drag held the strip.
-      onEnd: () => this.tryRefresh(),
+      onEnd: () => {
+        this.zones.clear();
+        this.tryRefresh();
+      },
     });
     this.rowDrag.wire(signal);
   }

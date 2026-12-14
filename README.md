@@ -40,8 +40,8 @@ Each area of the cockpit is described below.
 
   * **Coders and shells**: Start them in any project, attach from any device, and resume a stopped coder
     with its conversation. One instance serves every supported and installed coder CLI.
-  * **Layout**: Reorder tabs, group terminals into split views with columns, and switch with keyboard shortcuts
-    or swipes on a phone.
+  * **Layout**: Reorder tabs, drag a tab onto a terminal's edge to split it left, right, above or below,
+    arrange split views in columns, and switch with keyboard shortcuts or swipes on a phone.
   * **Copy view**: Shows a coder's recorded conversation or a shell's scrollback as selectable text.
   * **Files**: Drop or paste files into a coder terminal and reference them in a prompt. A long pasted text
     becomes a file, its path goes into the prompt.

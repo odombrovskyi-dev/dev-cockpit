@@ -193,7 +193,7 @@ func DocsTopics() []DocsTopic {
 					Title:    "Arrange tabs and panes",
 					Tag:      "Desktop",
 					TagClass: "bg-secondary-lt",
-					Desc:     `Drag tabs to reorder them, and that order is shared across devices. Hold a tab briefly over the center of another to make a split. Drag a split pane by its head: sideways into another column stacks it there, up and down sorts it inside its column, and a drop on the split's left or right edge opens a column of its own.`,
+					Desc:     `Drag tabs to reorder them, and that order is shared across devices. Hold a tab briefly over the center of another to make a split. Drag a tab onto the open terminal or onto a pane of a split and four edge zones show where it goes. Left or right opens a column beside it, top or bottom stacks it above or below, and a hint names both terminals. The middle is no zone, a drop there or <kbd>Esc</kbd> does nothing. The tab can come from any project and leaves the split it was in. Drag a split pane by its head: sideways into another column stacks it there, up and down sorts it inside its column, and a drop on the split's left or right edge opens a column of its own. On a phone, a tab's menu has <em>Split with…</em>, which lists the other terminals.`,
 				},
 				{
 					Title:    "New terminal inside a split",
