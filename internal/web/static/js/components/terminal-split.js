@@ -3,6 +3,7 @@ import { confirm } from "@dc/dialog";
 import { ensureOk, postForm, postJSON } from "@dc/http";
 import { renameCoder, renameShell } from "@dc/rename";
 import { splitCreateItems } from "@dc/split";
+import { groupColumns } from "@dc/terminal-layout";
 import { alsoDropped, releaseCoder, steerCoder, steeredByItem } from "@dc/steer";
 import { notifyError, notifySuccess } from "@dc/toast";
 
@@ -12,27 +13,6 @@ const MAX_GRID_ROWS = 512;
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const lcm = (a, b) => (a < 1 || b < 1 ? 1 : (a / gcd(a, b)) * b);
-
-// groupColumns folds panes and their column indices into the columns they
-// render as: panes sharing an index share a column, a pane without one stands
-// alone, and a column stands where its first member stands in the flat order.
-// That is the rule the server renders by (splitLayout), and it is what makes a
-// group written by an older client render something defined.
-const groupColumns = (panes, indices) => {
-  const cols = [];
-  const byIndex = new Map();
-  panes.forEach((pane, i) => {
-    const index = Number(indices[i]) || 0;
-    let column = index > 0 ? byIndex.get(index) : null;
-    if (!column) {
-      column = [];
-      cols.push(column);
-      if (index > 0) byIndex.set(index, column);
-    }
-    column.push(pane);
-  });
-  return cols;
-};
 
 // signatureOf names a layout, so a drag preview and the strip mirror can tell
 // whether anything actually moved before writing styles.
